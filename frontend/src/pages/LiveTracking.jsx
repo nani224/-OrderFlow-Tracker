@@ -25,25 +25,22 @@ const calculateETA = (distance) => {
 
 const LiveTracking = () => {
   const navigate = useNavigate();
-  const { comboEnabled } = useStore();
+  const { comboEnabled, currentDriver, currentOrder } = useStore();
   const [showDetails, setShowDetails] = useState(true);
-  
-  // Real geolocation state
+  const [showCall, setShowCall] = useState(false);
+  const [showMessage, setShowMessage] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
+
+  // Real geolocation state (fallbacks)
   const [userLocation, setUserLocation] = useState([28.6139, 77.2090]);
-  const [driverLocation, setDriverLocation] = useState([28.6139, 77.2090]);
-  const [pickupLocation] = useState([28.6139, 77.2090]);
-  const [dropoffLocation] = useState([28.6250, 77.2100]);
-  const [distance, setDistance] = useState('2.3');
-  const [eta, setEta] = useState(8);
+  const [driverLocation, setDriverLocation] = useState(currentDriver?.location ? [currentDriver.location.lat, currentDriver.location.lng] : [28.6139, 77.2090]);
+  const [pickupLocation] = useState(currentOrder?.pickup ? [currentOrder.pickup.lat, currentOrder.pickup.lng] : [28.6139, 77.2090]);
+  const [dropoffLocation] = useState(currentOrder?.dropoff ? [currentOrder.dropoff.lat, currentOrder.dropoff.lng] : [28.6250, 77.2100]);
+  const [distance, setDistance] = useState('0.0');
+  const [eta, setEta] = useState(0);
   const [locationError, setLocationError] = useState(null);
 
-  const driver = {
-    name: 'Rajesh Kumar',
-    rating: 4.9,
-    reviews: 2847,
-    vehicle: 'Honda City - DL 01 AB 1234',
-    photo: '👨‍🔧',
-  };
+  const driver = currentDriver || { name: 'Driver', rating: 0, reviews: 0, vehicle: '—', photo: '👨‍🔧' };
 
   // Real geolocation - get user's current location
   useEffect(() => {
@@ -68,39 +65,21 @@ const LiveTracking = () => {
     }
   }, []);
 
-  // Watch driver location in real-time and calculate distance
+  // If store driver updates, reflect location
   useEffect(() => {
-    const interval = setInterval(() => {
-      setDriverLocation(prev => {
-        const newLat = prev[0] + (Math.random() - 0.5) * 0.001;
-        const newLng = prev[1] + (Math.random() - 0.5) * 0.001;
-        
-        // Calculate distance from driver to pickup location
-        const distanceValue = calculateDistance(
-          newLat, newLng,
-          pickupLocation[0], pickupLocation[1]
-        );
-        setDistance(distanceValue);
-        
-        // Calculate ETA
-        const etaValue = calculateETA(distanceValue);
-        setEta(Math.max(1, etaValue));
-        
-        return [newLat, newLng];
-      });
-    }, 2000); // Update every 2 seconds
+    if (currentDriver?.location) {
+      setDriverLocation([currentDriver.location.lat, currentDriver.location.lng]);
+    }
+  }, [currentDriver]);
 
-    return () => clearInterval(interval);
-  }, [pickupLocation]);
+  // Calculate distance/ETA whenever driver or pickup changes
+  useEffect(() => {
+    const d = calculateDistance(driverLocation[0], driverLocation[1], pickupLocation[0], pickupLocation[1]);
+    setDistance(d);
+    setEta(calculateETA(Number(d)));
+  }, [driverLocation, pickupLocation]);
 
-  const routePath = [
-    pickupLocation,
-    [
-      (driverLocation[0] + dropoffLocation[0]) / 2,
-      (driverLocation[1] + dropoffLocation[1]) / 2
-    ],
-    dropoffLocation,
-  ];
+  const routePath = [pickupLocation, [(driverLocation[0] + dropoffLocation[0]) / 2, (driverLocation[1] + dropoffLocation[1]) / 2], dropoffLocation];
 
   return (
     <div className="fixed inset-0 bg-white overflow-hidden">
@@ -127,6 +106,35 @@ const LiveTracking = () => {
           <div>
             <p className="text-sm font-semibold text-amber-900">{locationError}</p>
             <p className="text-xs text-amber-700">Enable location for better tracking</p>
+          </div>
+        </motion.div>
+      )}
+
+      {/* Action notifications */}
+      {showCall && (
+        <motion.div initial={{ y: -80 }} animate={{ y: 0 }} className="absolute top-20 left-4 right-4 bg-blue-50 border-l-4 border-blue-400 p-3 rounded-lg shadow-lg z-30 flex items-start gap-3">
+          <Phone className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" />
+          <div>
+            <p className="text-sm font-semibold text-blue-900">Calling driver...</p>
+            <p className="text-xs text-blue-700">Connecting — this is a demo action.</p>
+          </div>
+        </motion.div>
+      )}
+      {showMessage && (
+        <motion.div initial={{ y: -80 }} animate={{ y: 0 }} className="absolute top-20 left-4 right-4 bg-emerald-50 border-l-4 border-emerald-400 p-3 rounded-lg shadow-lg z-30 flex items-start gap-3">
+          <MessageSquare className="w-5 h-5 text-emerald-600 flex-shrink-0 mt-0.5" />
+          <div>
+            <p className="text-sm font-semibold text-emerald-900">Message sent</p>
+            <p className="text-xs text-emerald-700">Driver has been notified (demo).</p>
+          </div>
+        </motion.div>
+      )}
+      {showHelp && (
+        <motion.div initial={{ y: -80 }} animate={{ y: 0 }} className="absolute top-20 left-4 right-4 bg-amber-50 border-l-4 border-amber-400 p-3 rounded-lg shadow-lg z-30 flex items-start gap-3">
+          <AlertCircle className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
+          <div>
+            <p className="text-sm font-semibold text-amber-900">Help requested</p>
+            <p className="text-xs text-amber-700">Support has been alerted (demo).</p>
           </div>
         </motion.div>
       )}
@@ -199,6 +207,10 @@ const LiveTracking = () => {
                     <motion.button
                       whileHover={{ scale: 1.1 }}
                       whileTap={{ scale: 0.95 }}
+                      onClick={() => {
+                        setShowCall(true);
+                        setTimeout(() => setShowCall(false), 3000);
+                      }}
                       className="p-3 bg-blue-100 hover:bg-blue-200 rounded-full transition"
                     >
                       <Phone className="w-5 h-5 text-blue-600" />
@@ -206,6 +218,10 @@ const LiveTracking = () => {
                     <motion.button
                       whileHover={{ scale: 1.1 }}
                       whileTap={{ scale: 0.95 }}
+                      onClick={() => {
+                        setShowMessage(true);
+                        setTimeout(() => setShowMessage(false), 3000);
+                      }}
                       className="p-3 bg-emerald-100 hover:bg-emerald-200 rounded-full transition"
                     >
                       <MessageSquare className="w-5 h-5 text-emerald-600" />
@@ -218,41 +234,16 @@ const LiveTracking = () => {
               <div className="mb-6">
                 <h3 className="font-bold text-slate-900 mb-4">Trip Progress</h3>
                 <div className="space-y-4">
-                  {[
-                    { step: 'Pickup Rider', status: 'in-progress', icon: '🔄' },
-                    { step: 'Going to Restaurant', status: 'pending', icon: '🍽️' },
-                    { step: 'Drop at Locker', status: 'pending', icon: '📦' },
-                    { step: 'Dropoff Rider', status: 'pending', icon: '✓' },
-                  ].map((item, idx) => (
-                    <motion.div
-                      key={idx}
-                      initial={{ opacity: 0, x: -20 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      transition={{ delay: idx * 0.1 }}
-                      className="flex items-center gap-4"
-                    >
-                      <div className={`w-10 h-10 rounded-full flex items-center justify-center text-lg font-bold ${
-                        item.status === 'in-progress' 
-                          ? 'bg-gradient-to-br from-blue-400 to-blue-600 text-white animate-pulse'
-                          : item.status === 'completed'
-                          ? 'bg-emerald-100 text-emerald-600'
-                          : 'bg-slate-100 text-slate-400'
-                      }`}>
-                        {item.icon}
+                  {(currentOrder?.timeline || []).map((item, idx) => (
+                    <motion.div key={idx} initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: idx * 0.06 }} className="flex items-center gap-4">
+                      <div className={`w-10 h-10 rounded-full flex items-center justify-center text-lg font-bold ${item.status === 'active' ? 'bg-gradient-to-br from-blue-400 to-blue-600 text-white animate-pulse' : item.status === 'completed' ? 'bg-emerald-100 text-emerald-600' : 'bg-slate-100 text-slate-400'}`}>
+                        {item.icon || (item.label?.toLowerCase().includes('pickup') ? '🔄' : '📍')}
                       </div>
                       <div className="flex-1">
-                        <p className={`font-semibold ${
-                          item.status === 'in-progress' ? 'text-slate-900' : 'text-slate-600'
-                        }`}>
-                          {item.step}
-                        </p>
-                        {item.status === 'in-progress' && (
-                          <p className="text-xs text-blue-600 mt-1">Currently happening...</p>
-                        )}
+                        <p className={`font-semibold ${item.status === 'active' ? 'text-slate-900' : 'text-slate-600'}`}>{item.label}</p>
+                        {item.status === 'active' && <p className="text-xs text-blue-600 mt-1">Currently happening...</p>}
                       </div>
-                      {item.status === 'completed' && (
-                        <span className="text-emerald-600 font-bold">✓</span>
-                      )}
+                      {item.status === 'completed' && <span className="text-emerald-600 font-bold">✓</span>}
                     </motion.div>
                   ))}
                 </div>
@@ -283,6 +274,7 @@ const LiveTracking = () => {
               <div className="flex gap-3">
                 <motion.button
                   whileTap={{ scale: 0.95 }}
+                  onClick={() => { setShowHelp(true); setTimeout(() => setShowHelp(false), 3000); }}
                   className="flex-1 py-4 rounded-2xl border-2 border-slate-300 text-slate-700 font-semibold hover:border-slate-400 transition"
                 >
                   Need Help?
