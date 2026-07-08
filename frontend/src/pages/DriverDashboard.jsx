@@ -1,18 +1,24 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { MapPin, Package, User, CheckCircle, TrendingUp, Wallet, Clock, Zap, AlertCircle } from 'lucide-react';
 import { MapContainer, TileLayer, Marker, CircleMarker } from 'react-leaflet';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
+import { useStore } from '../store/useStore';
+import { api } from '../lib/api';
 
 const DriverDashboard = () => {
     const navigate = useNavigate();
+    const { user, currentDriver: storeDriver } = useStore();
     const [dualMode, setDualMode] = useState(false);
     const [isActive, setIsActive] = useState(false);
     const [stepIndex, setStepIndex] = useState(0);
-    const [earnings, setEarnings] = useState(2450);
-    const [trips, setTrips] = useState(12);
+    const [driver, setDriver] = useState(storeDriver || null);
+    const [earnings, setEarnings] = useState(driver?.earningsToday || 0);
+    const [trips, setTrips] = useState(driver?.tripsToday || 0);
+    const [restaurants, setRestaurants] = useState([]);
 
-    const queue = dualMode ? [
+    const queue = driver?.currentQueue?.map((q, idx) => ({ title: q.title || q.type?.replace('_', ' '), icon: q.icon || (q.type?.includes('food') ? '🍽️' : '👤'), status: q.status || (idx === stepIndex ? 'current' : 'pending') }))
+        || (dualMode ? [
         { title: 'Food Pickup', icon: '🍽️', status: stepIndex > 0 ? 'completed' : 'current' },
         { title: 'Rider Pickup', icon: '👤', status: stepIndex > 1 ? 'completed' : stepIndex === 1 ? 'current' : 'pending' },
         { title: 'Rider Drop', icon: '🏁', status: stepIndex > 2 ? 'completed' : stepIndex === 2 ? 'current' : 'pending' },
@@ -20,22 +26,48 @@ const DriverDashboard = () => {
     ] : [
         { title: 'Rider Pickup', icon: '👤', status: stepIndex > 0 ? 'completed' : 'current' },
         { title: 'Rider Drop', icon: '🏁', status: stepIndex > 1 ? 'completed' : stepIndex === 1 ? 'current' : 'pending' }
+    ]);
+
+    const heatmapData = restaurants.length ? restaurants.slice(0,4).map((r, idx) => ({ zone: r.name, demand: Math.round((r.rating || 3) * 20), color: ['from-red-500 to-orange-500','from-orange-500 to-yellow-500','from-yellow-500 to-green-500','from-green-500 to-blue-500'][idx] || 'from-slate-500 to-slate-600', earnings: `₹${Math.round((r.rating || 3) * 90)}/hr` })) : [
+        { zone: 'Downtown (demo)', demand: 95, color: 'from-red-500 to-orange-500', earnings: '₹450/hr' },
+        { zone: 'IT Park (demo)', demand: 78, color: 'from-orange-500 to-yellow-500', earnings: '₹380/hr' },
+        { zone: 'Mall District (demo)', demand: 62, color: 'from-yellow-500 to-green-500', earnings: '₹320/hr' },
+        { zone: 'Residential (demo)', demand: 38, color: 'from-green-500 to-blue-500', earnings: '₹220/hr' },
     ];
 
-    const heatmapData = [
-        { zone: 'Downtown', demand: 95, color: 'from-red-500 to-orange-500', earnings: '₹450/hr' },
-        { zone: 'IT Park', demand: 78, color: 'from-orange-500 to-yellow-500', earnings: '₹380/hr' },
-        { zone: 'Mall District', demand: 62, color: 'from-yellow-500 to-green-500', earnings: '₹320/hr' },
-        { zone: 'Residential', demand: 38, color: 'from-green-500 to-blue-500', earnings: '₹220/hr' },
-    ];
-
-    const handleCompleteStep = () => {
+    const handleCompleteStep = async () => {
+        if (!driver) return;
         if (stepIndex < queue.length - 1) {
-            setStepIndex(prev => prev + 1);
-            setEarnings(prev => prev + (dualMode ? 180 : 90));
-            setTrips(prev => prev + 1);
+            try {
+                // mark current step as completed on backend
+                const updated = await api(`/driver-status/${driver._id}`, {
+                    method: 'PATCH',
+                    body: JSON.stringify({ stepIndex }),
+                });
+                setDriver(updated);
+                setStepIndex(prev => prev + 1);
+                setEarnings(updated.earningsToday || earnings + (dualMode ? 180 : 90));
+                setTrips(updated.tripsToday || trips + 1);
+            } catch (err) {
+                console.error('Failed to update driver status', err);
+            }
         }
     };
+
+    useEffect(() => {
+        // fetch dashboard data
+        let mounted = true;
+        api('/dashboard').then((data) => {
+            if (!mounted) return;
+            setRestaurants(data.restaurants || []);
+            // pick driver: storeDriver > first from api
+            const pick = storeDriver || (data.drivers && data.drivers[0]) || null;
+            setDriver(pick);
+            setEarnings(pick?.earningsToday || 0);
+            setTrips(pick?.tripsToday || 0);
+        }).catch((e) => console.warn('dashboard fetch', e.message));
+        return () => { mounted = false; };
+    }, [storeDriver]);
 
     return (
         <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">

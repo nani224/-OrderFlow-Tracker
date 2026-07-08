@@ -185,9 +185,9 @@ const Home = () => {
             <section className="mt-5 rounded-[24px] border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
               <h2 className="mb-4 font-black">Fare summary</h2>
               <div className="space-y-2 text-sm">
-                <div className="flex justify-between"><span>Ride fare</span><strong>₹150</strong></div>
-                {comboEnabled && <div className="flex justify-between"><span>Delivery fee</span><strong>₹40</strong></div>}
-                {comboEnabled && <div className="flex justify-between text-emerald-600 dark:text-emerald-300"><span className="flex items-center gap-1"><Leaf className="h-4 w-4" /> Combo discount</span><strong>-₹25</strong></div>}
+                <div className="flex justify-between"><span>Ride fare</span><strong>₹{savingsTracker.baseFare}</strong></div>
+                {comboEnabled && <div className="flex justify-between"><span>Delivery fee</span><strong>₹{savingsTracker.deliveryFee}</strong></div>}
+                {comboEnabled && <div className="flex justify-between text-emerald-600 dark:text-emerald-300"><span className="flex items-center gap-1"><Leaf className="h-4 w-4" /> Combo discount</span><strong>-₹{savingsTracker.comboDiscount}</strong></div>}
                 <div className="border-t border-slate-200 pt-3 text-lg dark:border-slate-800"><div className="flex justify-between"><span className="font-black">Total</span><strong>₹{fare}</strong></div></div>
               </div>
               <button onClick={handleBook} disabled={booking} className="mt-5 w-full rounded-2xl bg-cyan-600 px-5 py-4 font-black text-white shadow-lg transition hover:scale-[1.01] disabled:opacity-60">

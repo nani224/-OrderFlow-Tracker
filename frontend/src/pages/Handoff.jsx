@@ -7,16 +7,36 @@ import ThemeToggle from '../components/ThemeToggle';
 import { useStore } from '../store/useStore';
 
 const Handoff = () => {
-  const { currentOrder, selectedRestaurant } = useStore();
+  const { currentOrder, selectedRestaurant, currentDriver } = useStore();
   const navigate = useNavigate();
   const [driverDistance, setDriverDistance] = useState(45);
   const unlocked = driverDistance === 0;
   const qrValue = currentOrder?.qrCodeString || 'ROUTESYNC-DEMO-HANDOFF';
 
+  // Haversine distance (meters)
+  const haversineMeters = (lat1, lon1, lat2, lon2) => {
+    const R = 6371; // km
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLon = (lon2 - lon1) * Math.PI / 180;
+    const a = Math.sin(dLat/2) * Math.sin(dLat/2) + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon/2) * Math.sin(dLon/2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return Math.round(R * c * 1000);
+  };
+
   useEffect(() => {
-    const interval = setInterval(() => setDriverDistance((value) => Math.max(0, value - 3)), 1500);
-    return () => clearInterval(interval);
-  }, []);
+    let mounted = true;
+    const updateDistance = () => {
+      const locker = currentOrder?.dropoff || selectedRestaurant?.location || { lat: 28.625, lng: 77.21 };
+      const driverLoc = currentDriver?.location || null;
+      if (driverLoc) {
+        const m = haversineMeters(driverLoc.lat, driverLoc.lng, locker.lat, locker.lng);
+        if (mounted) setDriverDistance(m);
+      }
+    };
+    updateDistance();
+    const iv = setInterval(updateDistance, 2000);
+    return () => { mounted = false; clearInterval(iv); };
+  }, [currentDriver, currentOrder, selectedRestaurant]);
 
   return (
     <div className="min-h-screen bg-slate-100 pb-20 text-slate-950 transition-colors dark:bg-slate-950 dark:text-white">
